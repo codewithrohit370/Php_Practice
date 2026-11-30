@@ -1,78 +1,264 @@
+
 <?php
 
+if (session_status() === PHP_SESSION_NONE) {
     session_start();
-    
-    if (!isset($_SESSION['user_id'])) {
+}
+
+require_once __DIR__ . '/connection.php';
+
+// 1. Check login
+if (empty($_SESSION['user_id'])) {
     header("Location: Avengers.php");
     exit();
 }
 
-    if (!$user || $user['account_role'] !== 'admin') {
-        header("Location: member-dashboard.php");
-        exit();
+// 2. Verify admin role from database
+$userId = (int) $_SESSION['user_id'];
+
+$stmt = mysqli_prepare(
+    $check,
+    "SELECT account_role FROM authentication WHERE user_id = ? LIMIT 1"
+);
+
+if (!$stmt) {
+    http_response_code(500);
+    exit("Database error.");
+}
+
+mysqli_stmt_bind_param($stmt, "i", $userId);
+mysqli_stmt_execute($stmt);
+
+$result = mysqli_stmt_get_result($stmt);
+$user = mysqli_fetch_assoc($result);
+
+mysqli_stmt_close($stmt);
+
+// Only admin allowed
+if (!$user || $user['account_role'] !== 'admin') {
+    header("Location: member-dashboard.php");
+    exit();
+}
+
+// 3. Validate member ID
+if (
+    !isset($_GET['id']) ||
+    !ctype_digit($_GET['id']) ||
+    (int)$_GET['id'] < 1
+) {
+    exit("Invalid member ID.");
+}
+
+$memberId = (int) $_GET['id'];
+
+// 4. CSRF token
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+$message = "";
+
+// 5. Fetch member using prepared statement
+$stmt = mysqli_prepare(
+    $check,
+    "SELECT * FROM member WHERE Member_ID = ? LIMIT 1"
+);
+
+mysqli_stmt_bind_param($stmt, "i", $memberId);
+mysqli_stmt_execute($stmt);
+
+$result = mysqli_stmt_get_result($stmt);
+$row = mysqli_fetch_assoc($result);
+
+mysqli_stmt_close($stmt);
+
+if (!$row) {
+    http_response_code(404);
+    exit("Member not found.");
+}
+
+// 6. Update member
+if (isset($_POST['submit'])) {
+
+    if (
+        !isset($_POST['csrf_token']) ||
+        !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
+    ) {
+        exit("Invalid request.");
     }
 
-    include_once('connection.php');
+    $name = trim($_POST['Mamber_name'] ?? '');
+    $game_name = trim($_POST['Game_name'] ?? '');
+    $role = trim($_POST['role'] ?? '');
+    $age = filter_var($_POST['age'] ?? '', FILTER_VALIDATE_INT);
+    $post = trim($_POST['Post'] ?? '');
 
-    $user_id = $_GET['id'];
+    $allowedRoles = [
+        'Rusher',
+        'Sniper',
+        'Secondary Rusher',
+        'Nader',
+        'All Rounder'
+    ];
 
-    $fatch_query = "SELECT * FROM member WHERE Member_ID=$user_id";
-    $check_query = mysqli_query($check, $fatch_query);
-    $row = mysqli_fetch_assoc($check_query);
-    
+    $allowedPosts = [
+        'Leader',
+        'Acting Leader',
+        'Officer',
+        'Member'
+    ];
 
-    if(isset($_POST['submit'])){
-        $name = $_POST['Mamber_name'];
-        $game_name = $_POST['Game_name'];
-        $role = $_POST['role'];
-        $age = $_POST['age'];
-        $post = $_POST['Post'];
+    if (
+        $name === '' ||
+        $game_name === '' ||
+        !in_array($role, $allowedRoles, true) ||
+        $age === false ||
+        $age < 1 ||
+        !in_array($post, $allowedPosts, true)
+    ) {
+        $message = "Please enter valid details.";
+    } else {
 
-        $query = "UPDATE member SET Member_name='$name' , Game_name='$game_name' , Role='$role' , Age='$age' , Guild_Post='$post' WHERE Member_ID=$user_id";
+        $query = "UPDATE member
+                  SET Member_name = ?,
+                      Game_name = ?,
+                      Role = ?,
+                      Age = ?,
+                      Guild_Post = ?
+                  WHERE Member_ID = ?";
 
-        $query_check = mysqli_query($check , $query);
-        if($query_check){
-           header('Location: Admin.php');
-           exit();
-        }else{
-            echo "Update Fail";
+        $stmt = mysqli_prepare($check, $query);
+
+        if ($stmt) {
+
+            mysqli_stmt_bind_param(
+                $stmt,
+                "sssisi",
+                $name,
+                $game_name,
+                $role,
+                $age,
+                $post,
+                $memberId
+            );
+
+            if (mysqli_stmt_execute($stmt)) {
+                mysqli_stmt_close($stmt);
+
+                header("Location: Admin.php");
+                exit();
+            } else {
+                $message = "Update failed.";
+            }
+
+            mysqli_stmt_close($stmt);
+
+        } else {
+            $message = "Database query error.";
         }
     }
+
+    // Keep submitted values visible if validation fails
+    $row['Member_name'] = $name;
+    $row['Game_name'] = $game_name;
+    $row['Role'] = $role;
+    $row['Age'] = $_POST['age'] ?? '';
+    $row['Guild_Post'] = $post;
+}
+
+// Escape output
+function e($value) {
+    return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+}
+
 ?>
 
+<!DOCTYPE html>
+<html lang="en">
 
-<form method="post">
-    <label>Enter Name</label>
-    <input type="text" name="Mamber_name" value="<?php echo $row['Member_name']; ?>">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Update Guild Member</title>
+    <link rel="stylesheet" href="style/Admin-panel CSS/update.css">
+</head>
 
-    <br>
+<body>
 
-    <label>Enter Game Name</label>
-    <input type="text" name="Game_name" value="<?php echo $row['Game_name']; ?>">
+<div class="update-container">
 
-    <label for="">Role</label>
-    <select name="role">
-        <option value="">Select Role</option>
-        <option value="Rusher" <?php if ($row['Role']=='Rusher' ) echo 'selected' ; ?> >Rusher</option>
-        <option value="Sniper" <?php if ($row['Role']=='Sniper' ) echo 'selected' ; ?> >Sniper</option>
-        <option value="Secondary Rusher" <?php if ($row['Role']=='Secondary Rusher' ) echo 'selected' ; ?> >Secondary
-            Rusher</option>
-        <option value="Nader" <?php if ($row['Role']=='Nader' ) echo 'selected' ; ?> >Nader</option>
-        <option value="All Rounder" <?php if ($row['Role']=='All Rounder' ) echo 'selected' ; ?> >All Rounder</option>
-    </select>
+    <h1>Update Guild Member</h1>
 
-    <label for="">Enter Age</label>
-    <input type="number" name="age" value="<?php echo $row['Age']; ?>">
+    <p class="subtitle">
+        Manage and update your Avengers Guild member details.
+    </p>
 
-    <label for="">Post</label>
-    <select name="Post" value="<?php echo $row['Guild_Post']; ?>">
-        <option value="">Select Post</option>
-        <option value="Leader" <?php if($row['Guild_Post']=='Leader' ) echo 'selected' ?> >Leader</option>
-        <option value="Acting Leader" <?php if($row['Guild_Post']=='Acting Leader' ) echo 'selected' ?>>Acting Leader
-        </option>
-        <option value="Officer" <?php if($row['Guild_Post']=='Officer' ) echo 'selected' ?>>Officer</option>
-        <option value="Member" <?php if($row['Guild_Post']=='Member' ) echo 'selected' ?>>Member</option>
-    </select>
+    <?php if ($message !== ''): ?>
+        <p class="message"><?= e($message) ?></p>
+    <?php endif; ?>
 
-    <button name="submit">Submit</button>
-</form>
+    <form method="POST">
+
+        <input type="hidden" name="csrf_token"
+               value="<?= e($_SESSION['csrf_token']) ?>">
+
+        <div class="form-group">
+            <label>Member Name</label>
+            <input type="text" name="Mamber_name"
+                   value="<?= e($row['Member_name']) ?>" required>
+        </div>
+
+        <div class="form-group">
+            <label>Game Name</label>
+            <input type="text" name="Game_name"
+                   value="<?= e($row['Game_name']) ?>" required>
+        </div>
+
+        <div class="form-group">
+            <label>Role</label>
+            <select name="role" required>
+                <option value="">Select Role</option>
+                <?php foreach (['Rusher','Sniper','Secondary Rusher','Nader','All Rounder'] as $r): ?>
+                    <option value="<?= e($r) ?>"
+                        <?= $row['Role'] === $r ? 'selected' : '' ?>>
+                        <?= e($r) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>Age</label>
+            <input type="number" name="age" min="1"
+                   value="<?= e($row['Age']) ?>" required>
+        </div>
+
+        <div class="form-group">
+            <label>Guild Post</label>
+            <select name="Post" required>
+                <option value="">Select Post</option>
+                <?php foreach (['Leader','Acting Leader','Officer','Member'] as $p): ?>
+                    <option value="<?= e($p) ?>"
+                        <?= $row['Guild_Post'] === $p ? 'selected' : '' ?>>
+                        <?= e($p) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" name="submit">
+                Update Member
+            </button>
+
+            <a href="Admin.php" class="back-btn">
+                Back to Dashboard
+            </a>
+        </div>
+
+    </form>
+
+</div>
+
+</body>
+</html>

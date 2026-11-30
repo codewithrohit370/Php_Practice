@@ -165,6 +165,25 @@ function e($value) {
 $fatch_query = "SELECT * FROM member ORDER BY Member_ID DESC";
 $check_query = mysqli_query($check, $fatch_query);
 
+// Fatch Register User
+$users_query = "SELECT user_id, account_role FROM authentication ORDER BY user_id DESC";
+$users_result = mysqli_query($check, $users_query);
+
+// Total Guild Members
+$member_count_query = mysqli_query(
+    $check,
+    "SELECT COUNT(*) AS total FROM member"
+);
+
+$member_count = mysqli_fetch_assoc($member_count_query)['total'];
+
+// Total Registered Users
+$user_count_query = mysqli_query(
+    $check,
+    "SELECT COUNT(*) AS total FROM authentication"
+);
+
+$user_count = mysqli_fetch_assoc($user_count_query)['total'];
 ?>
 
 <!DOCTYPE html>
@@ -173,142 +192,237 @@ $check_query = mysqli_query($check, $fatch_query);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Avengers Admin Panel</title>
+    <link rel="stylesheet" href="style/Admin-panel Css/admin.css">
+    <link rel="stylesheet" href="style/Admin-panel Css/add-member.css">
 </head>
-
-<style>
-    table {
-        width: 100%;
-        border-collapse: collapse;
-    }
-
-    th, td {
-        border: 1px solid #333;
-        padding: 8px;
-        text-align: center;
-    }
-</style>
-
 <body>
 
-<h1>Add Member</h1>
 
-<?php if ($message !== ''): ?>
-    <p><?php echo e($message); ?></p>
-<?php endif; ?>
-
-<form method="post" enctype="multipart/form-data">
-
-    <input type="hidden" name="csrf_token"
-           value="<?php echo e($_SESSION['csrf_token']); ?>">
-
-    <label>Enter Name</label>
-    <input type="text" name="Mamber_name" required>
-
-    <br><br>
-
-    <label>Enter Game Name</label>
-    <input type="text" name="Game_name" required>
-
-    <label>Role</label>
-    <select name="role" required>
-        <option value="">Select Role</option>
-        <option value="Rusher">Rusher</option>
-        <option value="Sniper">Sniper</option>
-        <option value="Secondary Rusher">Secondary Rusher</option>
-        <option value="Nader">Nader</option>
-        <option value="All Rounder">All Rounder</option>
-    </select>
-
-    <label>Enter Age</label>
-    <input type="number" name="age" min="1" required>
-
-    <label>Post</label>
-    <select name="Post" required>
-        <option value="">Select Post</option>
-        <option value="Leader">Leader</option>
-        <option value="Acting Leader">Acting Leader</option>
-        <option value="Officer">Officer</option>
-        <option value="Member">Member</option>
-    </select>
-
-    <label>Select Image</label>
-    <input type="file" name="image"
-           accept=".jpg,.jpeg,.png,.webp" required>
-
-    <button type="submit" name="submit">Submit</button>
-
-</form>
-
-<hr>
-
-<h2>Guild Members</h2>
-
-<table>
-    <tr>
-        <th>ID</th>
-        <th>Member Name</th>
-        <th>Game Name</th>
-        <th>Role</th>
-        <th>Age</th>
-        <th>Post</th>
-        <th>Image</th>
-        <th>Update/Delete</th>
-    </tr>
-
-    <?php if ($check_query && mysqli_num_rows($check_query) > 0): ?>
-
-        <?php while ($row = mysqli_fetch_assoc($check_query)): ?>
-
-            <tr>
-                <td><?php echo e($row['Member_ID']); ?></td>
-                <td><?php echo e($row['Member_name']); ?></td>
-                <td><?php echo e($row['Game_name']); ?></td>
-                <td><?php echo e($row['Role']); ?></td>
-                <td><?php echo e($row['Age']); ?></td>
-                <td><?php echo e($row['Guild_Post']); ?></td>
-
-                <td>
-                    <img
-                        src="src/<?php echo rawurlencode($row['image_path']); ?>"
-                        width="40"
-                        height="40"
-                        alt="Member image">
-                </td>
-
-                <td>
-                      <a href="update.php?id=<?php echo (int)$row['Member_ID']; ?>">
-                            Update
-                      </a>
-
-                            /
-
-                        <form action="deleteUser.php" method="POST" style="display:inline;"
-                        onsubmit="return confirm('Are you sure you want to delete this member?');">
-
-                        <input type="hidden" name="id"
-                            value="<?php echo (int)$row['Member_ID']; ?>">
-
-                        <input type="hidden" name="csrf_token"
-                            value="<?php echo e($_SESSION['csrf_token']); ?>">
-
-        <button type="submit">Delete</button>
-    </form>
-</td>
-            </tr>
-
-        <?php endwhile; ?>
-
-    <?php else: ?>
-
-        <tr>
-            <td colspan="8">No members found.</td>
-        </tr>
-
-    <?php endif; ?>
-
-</table>
+<div class="dashboard">
 
 
-<a href="logout.php" class="profile-logout-btn">LOG OUT</a>
+    <!-- Sidebar -->
+    <aside class="sidebar">
+
+        <div class="logo">AVENGERS<span> GUILD</span></div>
+
+        <h4>Management</h4>
+
+        <a href="#dashboard" class="active">Dashboard</a>
+        <a href="#add-member">Add Member</a>
+        <a href="#members">Guild Members</a>
+
+        <h4>Account</h4>
+
+        <a href="logout.php">Logout</a>
+
+    </aside>
+
+
+    <!-- Main Content -->
+    <main class="main-content">
+
+        <header class="topbar">
+            <h1>Admin Dashboard</h1>
+
+            <div class="admin-profile">
+                Administrator
+            </div>
+        </header>
+
+
+        <section class="stats" id="dashboard">
+
+            <div class="stat-card">
+                <h3>Total Members</h3>
+                <h2><?php echo $member_count ?></h2>
+            </div>
+
+            <div class="stat-card">
+                <h3>Registered Users</h3>
+                <h2><?php echo $user_count ?></h2>
+            </div>
+
+            <div class="stat-card">
+                <h3>Admin Status</h3>
+                <h2>Active</h2>
+            </div>
+
+        </section>
+
+
+        
+    <section class="section" id="add-member">
+
+        <div class="section-heading">
+            <div>
+                <h2>Add New Guild Member</h2>
+                <p>Enter the details to add a new member to Avengers Guild.</p>
+            </div>
+        </div>
+
+        <?php if ($message !== ''): ?>
+            <p class="form-message">
+                <?= e($message) ?>
+            </p>
+        <?php endif; ?>
+
+        <form method="POST" enctype="multipart/form-data">
+
+            <input type="hidden" name="csrf_token"
+                value="<?= e($_SESSION['csrf_token']) ?>">
+
+            <div class="form-group">
+                <label>Member Name</label>
+                <input type="text"
+                    name="Mamber_name"
+                    placeholder="Enter member name"
+                    required>
+            </div>
+
+            <div class="form-group">
+                <label>Game Name</label>
+                <input type="text"
+                    name="Game_name"
+                    placeholder="Enter game name"
+                    required>
+            </div>
+
+            <div class="form-group">
+                <label>Member Role</label>
+                <select name="role" required>
+                    <option value="">Select Role</option>
+                    <option value="Rusher">Rusher</option>
+                    <option value="Sniper">Sniper</option>
+                    <option value="Nader">Nader</option>
+                    <option value="All Rounder">All Rounder</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Age</label>
+                <input type="number"
+                    name="age"
+                    min="1"
+                    placeholder="Enter age"
+                    required>
+            </div>
+
+            <div class="form-group">
+                <label>Guild Post</label>
+                <select name="Post" required>
+                    <option value="">Select Post</option>
+                    <option value="Acting Leader">Acting Leader</option>
+                    <option value="Officer">Officer</option>
+                    <option value="Member">Member</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Member Image</label>
+                <input type="file"
+                    name="image"
+                    accept=".jpg,.jpeg,.png,.webp"
+                    required>
+            </div>
+
+            <div class="form-submit">
+                <button type="submit" name="submit">
+                    + Add Guild Member
+                </button>
+            </div>
+
+        </form>
+
+    </section>
+
+       
+        <section class="section" id="members">
+
+            <h2>Guild Members</h2>
+
+            <div class="table-wrapper">
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Member Name</th>
+                            <th>Game Name</th>
+                            <th>Role</th>
+                            <th>Age</th>
+                            <th>Post</th>
+                            <th>Image</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        <?php if ($check_query && mysqli_num_rows($check_query) > 0): ?>
+
+                            <?php while ($row = mysqli_fetch_assoc($check_query)): ?>
+
+                                <tr>
+                                    <td><?= e($row['Member_ID']) ?></td>
+
+                                    <td><?= e($row['Member_name']) ?></td>
+
+                                    <td><?= e($row['Game_name']) ?></td>
+
+                                    <td><?= e($row['Role']) ?></td>
+
+                                    <td><?= e($row['Age']) ?></td>
+
+                                    <td><?= e($row['Guild_Post']) ?></td>
+
+                                    <td>
+                                        <img
+                                            src="src/<?= rawurlencode($row['image_path']) ?>"
+                                            alt="Member">
+                                    </td>
+
+                                    <td>
+                                        <a href="update.php?id=<?= (int)$row['Member_ID'] ?>">
+                                            Update
+                                        </a>
+
+                                        <form action="deleteUser.php" method="POST">
+
+                                            <input type="hidden" name="id"
+                                                value="<?= (int)$row['Member_ID'] ?>">
+
+                                            <input type="hidden" name="csrf_token"
+                                                value="<?= e($_SESSION['csrf_token']) ?>">
+
+                                            <button type="submit">Delete</button>
+
+                                        </form>
+                                    </td>
+                                </tr>
+
+                            <?php endwhile; ?>
+
+                        <?php else: ?>
+
+                            <tr>
+                                <td colspan="8">No members found.</td>
+                            </tr>
+
+                        <?php endif; ?>
+
+                    </tbody>
+                </table>
+
+            </div>
+
+        </section>
+
+
+
+    </main>
+
+</div>
+
 </body>
 </html>
